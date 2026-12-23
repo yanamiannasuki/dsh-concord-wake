@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "concord": {
+      "command": "concord-mcp",
+      "env": {
+        "CONCORD_REPO_ROOT": "<ABSOLUTE_WORKSPACE_ROOT>",
+        "CONCORD_AGENT_KIND": "<agent-kind>"
+      }
+    }
+  }
+}

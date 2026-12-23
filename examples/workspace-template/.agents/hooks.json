@@ -1,0 +1,21 @@
+{
+  "concord": {
+    "SessionStart": [
+      {
+        "command": "concord hook session-start --client <harness>"
+      }
+    ],
+    "PreInvocation": [
+      {
+        "command": "concord hook pre-invocation --client <harness>",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "command": "concord hook stop --client <harness>",
+        "timeout": 5
+      }
+    ]
+  }
+}

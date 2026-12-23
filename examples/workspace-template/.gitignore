@@ -1,0 +1,25 @@
+# --- Concord runtime state ---
+.concord/
+
+# --- secrets / local config ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+credentials*.json
+secrets*.json
+token.json
+
+# --- logs / caches / user data ---
+logs/
+userdata/
+.cache/
+node_modules/
+*.log
+
+# --- build / packaging ---
+dist/
+build/
+*.zip
+*.7z
