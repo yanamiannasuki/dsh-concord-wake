@@ -41,6 +41,8 @@ window.__ModuleLoader__.load({
       sessionsLoading: '正在读取会话列表…',
       sessionsUnavailable: '无法读取会话列表，可以直接粘贴 session id。',
       sessionsError: '读取会话列表失败',
+      chooseSession: '选择',
+      noMatchingSessions: '没有匹配的会话',
       busy: '处理中…',
       resetConfirm: '重置计数并重新开启',
       unsubscribeConfirm: '该订阅还有待投递消息，移除会丢弃它们。继续？',
@@ -88,6 +90,8 @@ window.__ModuleLoader__.load({
       sessionsLoading: 'Loading conversations…',
       sessionsUnavailable: 'Conversation list unavailable; you can paste a session id.',
       sessionsError: 'Failed to load conversations',
+      chooseSession: 'Choose',
+      noMatchingSessions: 'No matching conversations',
       busy: 'Working…',
       resetConfirm: 'Reset the count and re-enable',
       unsubscribeConfirm: 'This subscription has pending messages; removing it will discard them. Continue?',
@@ -204,6 +208,20 @@ window.__ModuleLoader__.load({
       },
       field: { marginBottom: 8 },
       fieldLabel: { display: 'block', color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 },
+      sessionRow: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 2 },
+      sessionList: {
+        marginTop: 4, maxHeight: 200, overflowY: 'auto', overscrollBehavior: 'contain',
+        border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 6,
+        background: 'var(--dsw-alias-bg-layer-1)',
+      },
+      sessionOption: {
+        display: 'block', width: '100%', boxSizing: 'border-box', textAlign: 'left',
+        border: 'none', borderBottom: '1px solid var(--dsw-alias-border-l1)',
+        background: 'transparent', color: 'inherit', font: 'inherit',
+        padding: '6px 8px', cursor: 'pointer',
+      },
+      sessionOptionTitle: { fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+      sessionOptionId: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
       footer: { borderTop: '1px solid var(--dsw-alias-border-l1)', marginTop: 4, paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 6 },
       actionRow: { display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end', marginTop: 6 },
       confirmBox: { padding: '10px 4px', borderTop: '1px solid var(--dsw-alias-border-l1)' },
@@ -281,14 +299,26 @@ window.__ModuleLoader__.load({
       const [sessions, setSessions] = React.useState(null);
       const [sessionsError, setSessionsError] = React.useState('');
       const [limitEdit, setLimitEdit] = React.useState(null);
+      const [sessionPicker, setSessionPicker] = React.useState(false);
       const [form, setForm] = React.useState({
         sessionId: '', label: '', provider: 'deepseek', agentId: '', repoRoot: '',
       });
-      const [position, setPosition] = React.useState({ left: 12, bottom: 12 });
+      const [position, setPosition] = React.useState({ left: 12, bottom: 12, maxHeight: 560 });
       const buttonRef = React.useRef(null);
       const panelRef = React.useRef(null);
       const openRef = React.useRef(open);
       openRef.current = open;
+
+      function computePosition() {
+        const rect = buttonRef.current ? buttonRef.current.getBoundingClientRect() : null;
+        if (!rect) return null;
+        const margin = 8;
+        const width = 340;
+        const left = Math.max(margin, Math.min(rect.left, Math.max(margin, window.innerWidth - width - margin)));
+        const bottom = Math.max(margin, window.innerHeight - rect.top + margin);
+        const maxHeight = Math.max(200, Math.min(560, Math.round(rect.top - margin * 2)));
+        return { left, bottom, maxHeight };
+      }
 
       const refresh = React.useCallback(async () => {
         try {
@@ -319,6 +349,7 @@ window.__ModuleLoader__.load({
         const onKeyDown = (event) => {
           if (event.key !== 'Escape') return;
           if (confirm) setConfirm(null);
+          else if (sessionPicker) setSessionPicker(false);
           else if (view === 'form') setView('list');
           else setOpen(false);
         };
@@ -328,7 +359,17 @@ window.__ModuleLoader__.load({
           document.removeEventListener('mousedown', onPointerDown, true);
           document.removeEventListener('keydown', onKeyDown, true);
         };
-      }, [open, confirm, view]);
+      }, [open, confirm, view, sessionPicker]);
+
+      React.useEffect(() => {
+        if (!open) return undefined;
+        const onResize = () => {
+          const next = computePosition();
+          if (next) setPosition(next);
+        };
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+      }, [open]);
 
       async function postAction(action, data) {
         setBusy(true);
@@ -362,16 +403,12 @@ window.__ModuleLoader__.load({
 
       function openMenu() {
         if (!open) {
-          const rect = buttonRef.current ? buttonRef.current.getBoundingClientRect() : null;
-          if (rect) {
-            const width = 340;
-            const left = Math.max(8, Math.min(rect.left, Math.max(8, window.innerWidth - width - 8)));
-            const bottom = Math.max(8, window.innerHeight - rect.top + 8);
-            setPosition({ left, bottom });
-          }
+          const next = computePosition();
+          if (next) setPosition(next);
           setView('list');
           setConfirm(null);
           setLimitEdit(null);
+          setSessionPicker(false);
           setError('');
           refresh();
         }
@@ -522,7 +559,7 @@ window.__ModuleLoader__.load({
               busy ? t('busy') : ''),
             h('button', {
               type: 'button', style: S.primaryButton, disabled: busy,
-              onClick: () => { setError(''); setView('form'); loadSessions(); },
+              onClick: () => { setError(''); setSessionPicker(false); setView('form'); loadSessions(); },
             }, t('register')),
           ),
         ));
@@ -548,6 +585,13 @@ window.__ModuleLoader__.load({
 
       function renderForm() {
         const list = sessions && Array.isArray(sessions.sessions) ? sessions.sessions : [];
+        const query = form.sessionId.trim();
+        const queryLower = query.toLowerCase();
+        const exact = query !== '' && list.some((item) => item.sessionId === query);
+        const filtered = query === '' || exact
+          ? list
+          : list.filter((item) => item.sessionId.toLowerCase().includes(queryLower)
+            || (item.title || '').toLowerCase().includes(queryLower));
         const children = [
           h('div', { key: 'head', style: S.header },
             h('div', { style: S.headerTitle }, t('formTitle')),
@@ -555,18 +599,43 @@ window.__ModuleLoader__.load({
           ),
           h('div', { key: 'fieldSession', style: S.field },
             h('label', { style: S.fieldLabel, htmlFor: 'concord-wake-session' }, t('fieldSession')),
-            h('input', {
-              id: 'concord-wake-session', list: 'concord-wake-session-list', style: S.input,
-              value: form.sessionId, placeholder: t('fieldSessionPlaceholder'), autoComplete: 'off',
-              onChange: (event) => setForm(Object.assign({}, form, { sessionId: event.target.value })),
-            }),
-            h('datalist', { id: 'concord-wake-session-list' },
-              ...list.map((item) => h('option', {
-                key: item.sessionId,
-                value: item.sessionId,
-                label: (item.title ? `${item.title} · ` : '') + item.sessionId,
-              })),
+            h('div', { style: S.sessionRow },
+              h('input', {
+                id: 'concord-wake-session',
+                style: Object.assign({}, S.input, { flex: 1, minWidth: 0, marginTop: 0 }),
+                value: form.sessionId, placeholder: t('fieldSessionPlaceholder'), autoComplete: 'off',
+                onFocus: () => setSessionPicker(true),
+                onClick: () => setSessionPicker(true),
+                onKeyDown: (event) => { if (event.key === 'Escape') setSessionPicker(false); },
+                onChange: (event) => {
+                  setForm(Object.assign({}, form, { sessionId: event.target.value }));
+                  setSessionPicker(true);
+                },
+              }),
+              h('button', {
+                type: 'button', disabled: busy,
+                style: Object.assign({}, S.button, { padding: '5px 8px', lineHeight: 1 }),
+                title: t('chooseSession'), 'aria-label': t('chooseSession'),
+                'aria-expanded': sessionPicker ? 'true' : 'false',
+                onClick: () => setSessionPicker(!sessionPicker),
+              }, '▾'),
             ),
+            sessionPicker && sessions && sessions.available !== false
+              ? h('div', { role: 'listbox', 'aria-label': t('fieldSession'), style: S.sessionList },
+                ...filtered.slice(0, 500).map((item) => h('button', {
+                  key: item.sessionId, type: 'button', role: 'option', title: item.sessionId,
+                  style: S.sessionOption,
+                  onClick: () => {
+                    setForm(Object.assign({}, form, { sessionId: item.sessionId }));
+                    setSessionPicker(false);
+                  },
+                },
+                  h('div', { style: S.sessionOptionTitle }, item.title || item.sessionId),
+                  h('div', { style: S.sessionOptionId }, item.sessionId),
+                )),
+                filtered.length === 0 ? h('div', { style: S.hint }, t('noMatchingSessions')) : null,
+              )
+              : null,
             sessions === null ? h('div', { style: S.hint }, t('sessionsLoading')) : null,
             sessions && sessions.available === false
               ? h('div', { style: S.hint }, sessionsError || t('sessionsUnavailable'))
@@ -650,7 +719,11 @@ window.__ModuleLoader__.load({
         ref: panelRef,
         role: 'dialog',
         'aria-label': t('title'),
-        style: Object.assign({}, S.panel, { left: position.left, bottom: position.bottom }),
+        style: Object.assign({}, S.panel, {
+          left: position.left,
+          bottom: position.bottom,
+          maxHeight: typeof position.maxHeight === 'number' ? position.maxHeight : S.panel.maxHeight,
+        }),
       }, view === 'form' ? renderForm() : renderList());
       const portal = createPortal && typeof document !== 'undefined'
         ? createPortal(panel, document.body)
