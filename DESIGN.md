@@ -417,3 +417,4 @@ config:
 - 本地 link 安装的 bundle 无法从仓库目录解析 DSH 自带的 `@deepseek-ai/schemastery`，因此 v0.1 **不导出 Config schema**；配置默认值在 bundle patch，用户可以在 profile 覆盖，或通过侧边菜单的“改上限”按会话覆盖。
 - 目标会话、`provider`、`agentId`、`repoRoot`、真实会话 id 只存在于用户状态文件/本机 profile，不在仓库中。
 - 本机 Host 进程里的 DSH Node 环境不是可用的 `concord` 解释器（Electron-as-node 会让 CLI 误读 argv）；`resolveConcord` 优先在 PATH/常见目录查找真正的 `node.exe`。
+- 2026-12-23 本机实测通过：由协调者发来 HIVE-WAKE-TEST → 插件 drain 并以 `schedule.submit` 唤醒当前会话（wake #1）→ 会话内成功回复（`reply_to_message_id`）→ 状态计数/去重正确、无错误；随后总开关关回默认关闭。单元测试 28 项通过。
