@@ -1,8 +1,8 @@
 # 工作区架设范例
 
-本文件是给 Concord（蜂巢）多 Harness 协作工作区的参考模板说明。模板文件在 `examples/workspace-template/`，结构参考 Antigravity 在 classnote 主副本里搭的那套协作文件。
+本文件是给 Concord（蜂巢）多 Harness 协作工作区的参考模板说明。模板文件在 `examples/workspace-template/`，结构参考现有蜂巢工作区的协作文件分类。
 
-> 模板只含占位符；放到新项目后请把 `<...>` 替换成实际值。不要把真实路径、agent id、session id、密钥放进要公开的仓库。
+> **敏感信息提醒**：模板只含占位符；放到新项目后把 `<...>` 替换成实际值即可。真实路径、session id、agent id、密钥、`.env`、用户数据都不要写进要公开的仓库。
 
 ## 1. 目录结构
 
@@ -60,13 +60,13 @@
 
 | 占位符 | 含义 | 示例（不是真实值） |
 |---|---|---|
-| `<WORKSPACE_ROOT>` | 主副本绝对路径 | `D:\projects\my-project` |
-| `<WORKTREES_ROOT>` | worktree 根目录 | `D:\worktrees` |
+| `<WORKSPACE_ROOT>` | 主副本绝对路径 | `<盘符>:\projects\my-project` |
+| `<WORKTREES_ROOT>` | worktree 根目录 | `<盘符>:\worktrees` |
 | `<agent-kind>` | agent 类型 | `antigravity` / `codex` / `deepseek` |
 | `<harness>` | Harness/客户端名（用于 Concord hook） | `antigravity` / `gemini` / `codex` |
-| `<coordinator-agent-id>` | 协调者 agent id | `antigravity:<id>` |
-| `<backup-coordinator-id>` | 备用协调者（可选） | `codex:<id>` |
-| `<agent-a-id>` / `<agent-b-id>` | 其他 agent 的 id | `deepseek:<unique-id>` |
+| `<coordinator-agent-id>` | 协调者 agent id | `<kind>:<id>` |
+| `<backup-coordinator-id>` | 备用协调者（可选） | `<kind>:<id>` |
+| `<agent-a-id>` / `<agent-b-id>` | 其他 agent 的 id | `<kind>:<unique-id>` |
 
 ## 4. 新工作区架设清单
 
@@ -74,13 +74,14 @@
 2. 复制 `examples/workspace-template/` 下的文件到主副本；替换所有占位符。
 3. 按需删除不用的 Harness 配置；保留 `AGENTS.md`、`HIVE_PROTOCOL.md`、`.mcp.json` 等。
 4. 把 `.concord/`、`.env`、密钥、日志、用户数据写进 `.gitignore`。
-5. 确认每个 DSH 进程启动前设置**唯一的** `CONCORD_AGENT_ID`（如 `deepseek:<name>`）；Concord 以启动时的 cwd / `CONCORD_REPO_ROOT` 为准，运行中切目录不会换 workspace。
+5. 确认每个 DSH 进程启动前设置**唯一的** `CONCORD_AGENT_ID`；Concord 以启动时的 cwd / `CONCORD_REPO_ROOT` 为准，运行中切目录不会换 workspace。
 6. 为每个 agent 建 worktree/分支（如 `hive/<agent>`），各自在 worktree 上工作。
 7. 首次连接 Concord 后，`.concord/` 会自动出现在主副本里；检查它被 `.gitignore` 忽略。
 8. 在 DSH 里打开该工作区的会话，使用 **dsh-concord-wake**：
-   - 在会话级入口订阅该会话，填写 inbox：`provider`、`agentId`、`repoRoot`（= 主副本绝对路径）；
-   - 一个收件箱同一时间只绑定一个活跃会话；改绑需确认；
-   - 打开侧边总开关；每个订阅独立 20 次唤醒上限；
+   - 打开侧边“Concord 唤醒”入口 → 菜单 → “注册新会话”；
+   - 选择会话，填写 `provider`、`agentId`、`repoRoot`（= 主副本绝对路径）；
+   - 一个收件箱同一时间只绑定一个活跃会话；重复时会提示先移除旧订阅；
+   - 打开总开关；唤醒上限默认 20（可在插件配置里调高或填 0 = 无上限）；
    - 用一条测试消息（例如请协调者发）验证唤醒。
 9. 公开前扫一遍：没有本机路径、session id、agent id、密钥、`.env`、用户数据。
 
@@ -96,4 +97,4 @@
 - 插件的 **inbox** = `provider + agentId + repoRoot`；**subscription** = inbox ↔ DSH session。
 - `repoRoot` 是 Concord workspace 根（主副本），不是会话的 worktree cwd。
 - 默认不订阅任何会话、总开关关闭；添加订阅后才开始轮询。
-- 目前 inbox 参数需要在订阅时手动填写；未来版本才考虑从工作区文件自动推断。
+- 订阅在侧边菜单的“注册新会话”里添加；目前 inbox 参数手动填写，未来版本才考虑从工作区文件自动推断。

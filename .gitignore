@@ -1,0 +1,9 @@
+node_modules/
+*.log
+.DS_Store
+coverage/
+tmp/
+.tmp/
+state.json
+state.corrupt-*.json
+npm-debug.log*

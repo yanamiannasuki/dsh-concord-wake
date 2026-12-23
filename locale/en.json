@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Concord wake",
+    "description": "Watches the Concord durable inbox and wakes a selected session through the DSH schedule service when new messages arrive. The sidebar entry opens a menu with a master switch, registered conversations (name or id), per-conversation toggles/counts/reset, and a Register conversation form. Off by default; each conversation has its own wake count (default limit 20, configurable higher or 0 for unlimited). At the limit it stops polling and leaves messages in Concord; clicking the switch offers Reset the count and re-enable. Idle polling calls no model and adds no tools to sessions; requires the Concord CLI on this machine."
+  }
+}

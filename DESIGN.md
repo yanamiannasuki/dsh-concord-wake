@@ -1,5 +1,11 @@
 # dsh-concord-wake 设计文档
 
+> **敏感信息红线（每次改动本仓库前必读）**
+>
+> 本仓库准备公开到 GitHub（public）。任何文件、提交、示例、注释、测试数据中都**不得**留下敏感信息：本机绝对路径、用户名、计算机名、真实 session id / agent id、API Key、令牌、课程/笔记/录音等个人数据、日志、截图、构建产物。
+>
+> 开发时用到的真实路径、id、地址一律用占位符表示（如 `<WORKSPACE_ROOT>`、`<SESSION_ID>`、`<AGENT_ID>`、`<PROVIDER>`）。本机真实配置只写到用户目录下的状态文件或 profile 配置里，不写进仓库。提交前用 grep 检查真实用户名、盘符路径、真实 session/agent id 等，保持工作树干净。
+
 - 版本：v0.1（草案）
 - 日期：2026-12-23
 - 状态：待评审。评审通过后按本文档实现。
@@ -19,16 +25,17 @@
 | 目标会话 | 当前这个对话（具体 session id 存在本机状态里，不写死在仓库/代码中） |
 | 默认状态 | 安装后**关闭**：不轮询、不 drain、不唤醒；用户打开侧边开关后才开始 |
 | 轮询间隔 | 15 秒 |
-| 唤醒上限 | `maxWakeTurns = 20`，**每个订阅/每个会话各 20 次**；不设每小时上限 |
+| 唤醒上限 | 默认 `maxWakeTurns = 20`，**每个订阅/每个会话独立**；用户可在配置里填更高数字，或填 `0` 表示**无上限**；不设每小时上限 |
 | 上限行为 | 达到上限后自动停止该订阅的轮询且**不再 drain**（未读消息留在 Concord 持久收件箱）；侧边开关点击后弹确认“重置计数并重新开启” |
 | 多会话规则 | 一个 Concord 收件箱（provider + agentId + repoRoot）同一时间只绑定**一个**活跃会话 |
 | 工具注入 | **不做**。UI-only；不向模型注入工具 schema（省掉每轮的工具 token） |
-| 真实测试 | 由协调者（Antigravity）发测试消息验证，不由插件自己伪造消息 |
-| 工作区范例 | 参考 Antigravity 在 classnote 里设计的协作文件分类，写成通用模板 + 说明文档 |
+| 真实测试 | 由协调者（其他 agent）发测试消息验证，不由插件自己伪造消息 |
+| 侧边 UI | 侧边栏底部入口；点击打开菜单：总开关、已注册会话列表（显示名称或 id）、每个会话的启停/计数/重置、**注册新会话**入口 |
+| 工作区范例 | 参考现有蜂巢工作区的协作文件分类，写成通用模板 + 说明文档 |
 
 ## 3. 术语
 
-- **Inbox（收件箱）**：一个 Concord 持久收件箱的身份，由 `provider`（如 `deepseek`）、`agentId`（如 `deepseek:devbox-01`）、`repoRoot`（Concord workspace 根目录）三者确定。
+- **Inbox（收件箱）**：一个 Concord 持久收件箱的身份，由 `provider`、`agentId`、`repoRoot`（Concord workspace 根目录）三者确定。
 - **Subscription（订阅）**：Inbox 与一个 DSH `sessionId` 的绑定，带自己的启用状态、唤醒计数、待投递队列、schedule 载波任务 id 等。
 - **Wake（唤醒）**：一次向目标会话投递消息并触发模型一轮；一次投递一批消息也算 1 次唤醒。
 - **Carrier task（载波任务）**：一个长期 active、触发时间设在远未来的 schedule 任务；插件通过 `schedule.submit(taskId, …)` 向它所属的会话投递观察，而不用等它自己到点。
@@ -119,7 +126,7 @@ Client（Web）：sidebar.footer.action 总开关 + 订阅列表/计数；
 ### 5.2 Host 依赖
 
 - `schedule`：创建载波任务、`submit` 投递、查看/重建任务（必须；缺省则不轮询、不 drain，UI 显示错误）。
-- `connection`（及其认证 Fetch 路由）或 `webServer` + 宿主鉴权栅栏：暴露 UI 操作接口。
+- `webServer`（路由默认 `auth: required`，由 DSH 认证连接放行并传入 Peer；只允许 owner）：暴露 UI 操作接口。
 - `agents` / `agent/created`（如未来需要按会话作用域处理）；v1 预计不需要。
 - 可选 `sessionPersistence` / `sessions`：校验订阅的 `sessionId` 是否存在。
 
@@ -132,7 +139,7 @@ Client（Web）：sidebar.footer.action 总开关 + 订阅列表/计数；
 ```yaml
 config:
   pollIntervalSeconds: 15        # 5..300
-  maxWakeTurns: 20               # 每个订阅默认上限；1..1000
+  maxWakeTurns: 20               # 每个订阅默认上限；0 = 无上限；可填更大数字
   maxMessagesPerWake: 20         # 单次唤醒最多合并多少条消息
   maxPayloadBytes: 262144        # 单次唤醒 payload（JSON 文本）上限，约 256 KiB
   maxMessageBytes: 32768         # 单条消息内容上限，超出截断并标记
@@ -149,16 +156,16 @@ config:
   "subscriptions": [
     {
       "id": "sub_<random>",
-      "label": "classnote · deepseek",       // 显示名，可编辑
-      "sessionId": "session-...",            // DSH 会话 id
+      "label": "<显示名>",                     // 显示名，可编辑；默认取会话标题或 id
+      "sessionId": "<SESSION_ID>",            // DSH 会话 id
       "inbox": {
-        "provider": "deepseek",
-        "agentId": "deepseek:devbox-01",
-        "repoRoot": "D:\\...\\classnote-public"   // 绝对路径；发布仓库中不出现
+        "provider": "<PROVIDER>",
+        "agentId": "<AGENT_ID>",
+        "repoRoot": "<ABSOLUTE_WORKSPACE_ROOT>"   // 绝对路径；发布仓库中不出现
       },
       "enabled": true,             // 该订阅是否启用（默认 true；总开关仍默认关）
       "wakeCount": 0,              // 已发生的成功唤醒次数
-      "maxWakeTurns": 20,          // 每订阅独立上限（创建时取配置默认值，可覆盖）
+      "maxWakeTurns": null,        // null = 继承配置默认；也可写数字覆盖（0 = 无上限）
       "wakeLimitReached": false,   // 达到上限后置 true，停止 drain
       "scheduleTaskId": null,      // 载波任务 id
       "pending": [],               // 已 drain、尚未成功投递的消息（归一化后）
@@ -220,7 +227,7 @@ config:
 
 ### 7.4 上限、暂停与重置
 
-- 每个订阅独立计数与上限（默认 20）。一次成功投递（一批）计 1 次，不是每条消息 1 次。
+- 每个订阅独立计数与上限：有效上限 = 订阅自己的 `maxWakeTurns` ?? 配置的 `maxWakeTurns`（默认 20）。配置为 `0` 表示无上限；用户可填更高数字。一次成功投递（一批）计 1 次，不是每条消息 1 次。
 - 达到上限：该订阅停止 drain 与投递；已在 Concord 收件箱里的新消息保持未读（留在 Concord）。
 - 重置（侧边确认后）：`wakeCount = 0`、`wakeLimitReached = false`、`pausedReason = null`；若 `enabled` 为 false 则同时置 true；必要时把 master 打开；下个 tick 恢复 drain。
 - 取消订阅/删除绑定：移除订阅条目；若队列里有 pending，UI 提示确认（避免丢消息）。
@@ -247,11 +254,11 @@ config:
 ```json
 {
   "wake": { "number": 3, "limit": 20, "at": "2026-12-23T20:00:00+08:00" },
-  "inbox": { "provider": "deepseek", "agentId": "deepseek:devbox-01", "repoRoot": "..." },
+  "inbox": { "provider": "<PROVIDER>", "agentId": "<AGENT_ID>", "repoRoot": "<ABSOLUTE_WORKSPACE_ROOT>" },
   "messages": [
     {
       "messageId": "...",
-      "senderAgentId": "antigravity:02124986",
+      "senderAgentId": "<SENDER_AGENT_ID>",
       "taskId": null,
       "messageKind": "prompt",
       "expectsReply": true,
@@ -276,55 +283,52 @@ config:
 - 状态文件放在用户目录，不含 API Key、不含 Concord 凭据；插件不读取、不写入其他插件的配置；不修改 `cordis.patch.yml`。
 - 仓库与示例禁止包含个人路径、session id、agent id、密钥、用户数据；`.gitignore` 忽略 `node_modules`、状态、日志、打包产物。
 - 一个 inbox 同时只绑定一个活跃会话，避免多个会话抢 drain、双份唤醒。
-- 上限 20、批次限制、内容截断共同限制上下文和 token 消耗；无消息时不产生模型调用；不注入工具（0 工具 schema token）。
+- 上限（默认 20，可调/可无上限）、批次限制、内容截断共同限制上下文和 token 消耗；无消息时不产生模型调用；不注入工具（0 工具 schema token）。
 
 ## 10. 侧边 UI
 
-### 10.1 总开关（`sidebar.footer.action`，root 作用域）
+### 10.1 侧边入口（`sidebar.footer.action`，root 作用域）
 
-- 位置：左侧栏底部、Settings 旁边；id `concord-wake`，显示“Concord 唤醒”与状态。
-- 交互：
-  - 关闭状态 → 点击开启（masterEnabled = true；若没有任何订阅则提示先订阅会话）。
-  - 开启且没有达到上限的订阅 → 点击关闭。
-  - **达到上限时**：点击开关弹出确认框，文案“重置计数并重新开启”；确认后重置达到上限的订阅计数并重新启用；取消则不做任何事。
-  - 若系统有多个订阅且部分达到上限：点击开关打开一个小面板列出订阅（每个显示会话标题、agent id、`N/20`、启停、达上限时的重置）；总开关本身在无达上限订阅时执行开/关。
-- 显示：关闭 / 开启（`N/20` 或 `N 个订阅`）/ 已达上限 / 错误指示（小徽标或 tooltip；错误详情在面板）。
-- 数据：通过 Host 认证路由 GET 状态，操作 POST；打开面板/操作后刷新；可加简单轮询或 SSE（v1 用轻量轮询即可）。
-- 无障碍/样式：`role="switch"`、`aria-checked`、键盘可达、Escape 关闭面板；使用 `--dsw-alias-*` 主题 token；文案走 Client locale（en/zh）。
+- 位置：左侧栏底部、Settings 旁边；id `concord-wake`，显示“Concord 唤醒”与一个状态点；窄栏（`wide=false`）只显示图标。
+- 点击入口打开**菜单**（弹出面板），菜单包含：
+  - **总开关**（master）：开启/关闭整个系统；开启时若没有任何已注册会话，提示先去“注册新会话”。
+  - **已注册会话列表**：每一项显示该会话的名称（优先 label/会话标题）或短 id、完整 id（tooltip）、收件箱 agent id、唤醒计数 `N/上限`（无上限显示 `N/∞`）、启用状态、错误/暂停原因。
+    - 计数旁有“改上限”入口：输入数字（`0` = 无上限；留空 = 用配置默认值），保存后立即生效；降低到当前计数以下会在下个 tick 进入上限状态。
+    - 每项有启停开关；点击启停开关：普通情况切换该订阅的 `enabled`；若该订阅已达上限，则弹出确认框，文案 **“重置计数并重新开启”**，确认后清零计数、清除上限状态并重新启用（同时打开总开关）。
+    - 每项有“移除”按钮；若还有待投递消息（pending），需二次确认，确认后连同 pending 一起丢弃。
+  - **“注册新会话”入口**：打开一个表单：选择已有会话（显示会话标题/id/cwd，来自 Host 的会话列表接口）或手动填 session id；填写显示名称、`provider`、`agentId`、`repoRoot`；提交后创建订阅（默认启用，总开关状态不变）。重复的会话或收件箱返回明确错误（需要先移除旧订阅）。
+- 显示：关闭 / 开启（含订阅数或聚合计数）/ 已达上限 / 错误指示。
+- 数据：启动/打开菜单/操作后通过认证路由刷新；菜单打开时轻量轮询（约 3 秒）刷新计数；关闭菜单后停止轮询。
+- 无障碍/样式：`role="switch"`、`aria-checked`、键盘可达、Escape 关闭菜单；使用 `--dsw-alias-*` 主题 token；文案走 Client locale（en/zh）；菜单可 portal 到 `document.body` 以免被侧栏裁剪。
 
-### 10.2 会话级订阅入口
+### 10.2 Host 接口
 
-- 放置候选（实现时按 slot props 选定一个）：侧边栏会话右键菜单 `sidebar.workspaces.session.menu.item`，或会话头部工具位 `conversation.session.header.utilities`。
-- 行为：显示当前会话是否订阅了收件箱（以及计数/状态）；点击可订阅/取消订阅当前会话；创建订阅时使用配置项/对话框填写 inbox 信息（provider/agentId/repoRoot）。
-- 一个 inbox 已绑定另一会话时：提示并需要确认“改绑到当前会话”；旧会话的 pending 需确认处理。
-- “仅唤醒这几个对话”的语义：只有订阅了且启用的会话才会收到唤醒；其他会话完全不受影响。
+所有路由用 `webServer.register` 注册，**默认 `auth: required`**（由 DSH 认证连接校验 Cookie/Peer 与 Host/Origin），handler 里再确认 Peer principal 为 owner；不注册匿名路由。JSON 响应；错误统一 `{ "error": "...", "code": "..." }`。
 
-### 10.3 Host 接口（草图）
-
-所有路由经 DSH 认证连接；JSON 响应；错误统一 `{ "error": "..." }`。
-
-- `GET  /api/concord-wake/state` → `{ masterEnabled, subscriptions: [...] }`（不含敏感信息）
-- `POST /api/concord-wake/master` `{ enabled: boolean }`
-- `POST /api/concord-wake/subscription/:id/enable` `{ enabled: boolean }`
-- `POST /api/concord-wake/subscription/:id/reset`（重置计数并重新开启）
-- `POST /api/concord-wake/subscribe` `{ sessionId, label?, inbox: { provider, agentId, repoRoot } }`
-- `POST /api/concord-wake/unsubscribe` `{ id, confirmPending?: boolean }`
-- 路径前缀与具体注册方式（`connection.fetch.register` 等）在实现时确认；不注册匿名路由。
+- `GET  /concord-wake/state` → `{ masterEnabled, config: {...}, subscriptions: [...] }`（不含 pending 正文、密钥等）
+- `GET  /concord-wake/sessions` → Host 可见会话列表（sessionId、标题/name、cwd、running、blank）；用于注册新会话表单
+- `POST /concord-wake/action`，JSON body，`action` 为：
+  - `setMaster` `{ enabled }`
+  - `setEnabled` `{ id, enabled }`
+  - `reset` `{ id }`（重置计数并重新开启）
+  - `subscribe` `{ sessionId, label?, inbox: { provider, agentId, repoRoot } }`
+  - `unsubscribe` `{ id, force? }`
+- 路径避开 DSH 自己独占的 `/api` 路由；实际路径前缀在实现时用浏览器验证。
 
 ## 11. 多订阅与未来新工作区
 
-- 核心从 v1 起就按“订阅数组”设计，不是单一目标会话的硬编码；本机首次安装时预置一条订阅（当前会话 + classnote 的收件箱），`masterEnabled=false`。
+- 核心从 v1 起就按“订阅数组”设计，不是单一目标会话的硬编码；本机首次安装时预置一条订阅（当前会话 + 对应收件箱；值只存在本机状态），`masterEnabled=false`。
 - 新工作区流程（写入 `docs/WORKSPACE.md`）：
   1. 按工作区模板搭好协作文件与目录（见 §12）。
   2. 在新工作区里打开 DSH 会话（每个 DSH 进程使用自己的 `CONCORD_AGENT_ID`）。
-  3. 在侧边会话入口订阅该会话，填写/选择该工作区的 `provider`、`agentId`、`repoRoot`。
+  3. 在侧边菜单的“注册新会话”里选择该会话，填写该工作区的 `provider`、`agentId`、`repoRoot`。
   4. 打开总开关；用一条真实消息验证。
 - 一个 inbox 同时只绑定一个活跃会话；改绑需确认并处理旧会话 pending。
 - 后续扩展（不在 v1）：从会话的 workspace 文件（`.mcp.json` / `.agents/mcp_config.json`）自动推断 inbox 配置；订阅管理面板；编辑 inbox 表单；`watch` 模式；多收件箱汇总视图。
 
 ## 12. 工作区范例
 
-参考 Antigravity 设计（classnote 主副本）的结构，整理为通用模板，放在本仓库：
+参考现有蜂巢工作区（主副本）的协作文件结构，整理为通用模板，放在本仓库：
 
 - `docs/WORKSPACE.md`：说明每个文件的用途、哪些应进 git、哪些是协作运行产物、如何区分主副本与 worktree。
 - `examples/workspace-template/`:
@@ -349,12 +353,12 @@ config:
   - delivery：carrier task 复用/重建；BUSY 重试不计数；任务不可用/归档错误分类。
   - subscriptions：一个 inbox 只绑一个活跃会话、改绑确认、会话不存在校验。
   - routes：动作校验、正常/错误响应、无匿名路径（按实际宿主鉴权方式验证）。
-- 手动集成（安装后；真实测试由用户让 Antigravity 发消息）：
+- 手动集成（安装后；真实测试由用户让协调者发消息）：
   - 默认关闭：安装后不发模型请求、不 drain。
   - 打开侧边开关 → 收到测试消息 → 只唤醒一次（同批多消息 = 1 次）、唤醒内容正确、模型可回复。
   - 关闭开关 → 新消息不唤醒、不被 drain；重新打开后能收到。
   - 上限：把 `maxWakeTurns` 临时设为 1（或直接构造状态）→ 达上限后不再 drain；侧边点击弹出确认“重置计数并重新开启”，确认后计数归零并可再次唤醒。
-  - UI：侧边总开关、状态/计数、订阅入口、确认框、en/zh 文案、无控制台错误、刷新后状态保持。
+  - UI：侧边入口、菜单、总开关、已注册会话列表/名称 id、启停、计数、注册新会话表单、确认框、en/zh 文案、无控制台错误、刷新后状态保持。
   - 无工具注入：确认会话工具列表中没有本插件新增的工具（0 token 成本）。
   - 会话归档/不存在时的错误提示（可模拟）。
 - 验证会话 id：实现和安装前再核对一次目标会话存在且是当前对话。
@@ -363,15 +367,15 @@ config:
 
 1. **M1 文档**：本 DESIGN.md + `docs/WORKSPACE.md` + `examples/workspace-template/` + README 初稿。
 2. **M2 Host 核心**：state-store、concord CLI、controller、delivery、subscriptions + 单元测试。
-3. **M3 UI/IPC**：认证路由 + Client（footer 开关/面板、会话级订阅入口）+ locale/icon/DETAIL。
-4. **M4 安装与实测**：本地安装 profile（需用户确认最终安装）、预置当前会话订阅、默认关闭；Antigravity 发消息验证唤醒与回复；验证关闭/上限/重置/错误路径。
+3. **M3 UI/IPC**：认证路由 + Client（侧边入口/菜单、订阅列表、注册新会话表单）+ locale/icon/DETAIL。
+4. **M4 安装与实测**：本地安装 profile、预置当前会话订阅、默认关闭；协调者发消息验证唤醒与回复；验证关闭/上限/重置/错误路径。
 5. **M5 发布准备**：打包元数据检查、README/DETAIL 完整化、版本、CHANGELOG、脱敏检查。
 
 ## 15. 实现时待验证清单
 
 - [ ] 目标 session id 仍存在且为当前对话（安装/预置状态前再查）。
 - [ ] `schedule.create` 的 `target: { kind: "session", sessionId }` + 远未来一次性 `at` 的输入格式与上限；任务创建是否成功。
-- [ ] `schedule.submit` 能实际唤醒一个空闲/冷会话（Antigravity 真实消息验证）。
+- [ ] `schedule.submit` 能实际唤醒一个空闲/冷会话（协调者真实消息验证）。
 - [ ] 载波任务的自动重建产生的 schedule 变更通知是否会在目标会话留下消息/是否触发轮次（确认可接受）。
 - [ ] Client ↔ Host 认证路由：`connection.fetch.register` 的路径、方法与浏览器 fetch 调用方式；Desktop 页面可正常工作。
 - [ ] `sidebar.footer.action` 与会话级 slot 的实际 props/用法（按运行时检查）。
@@ -405,3 +409,11 @@ config:
 ---
 
 （评审通过后，按 §14 从 M1/M2 开始实现；本文档随实现更新。）
+
+## 18. 实现注记（v0.1 落地时补充）
+
+- Host 路由实际路径：`/concord-wake/state`、`/concord-wake/sessions`、`/concord-wake/action`，经 `webServer.register` 注册并显式 `auth: 'required'`，handler 再检查 Peer 为 owner。
+- 载波任务时间用 `after_seconds = 3_153_600_000`（约 100 年），实测 `schedule.create` 成功、`schedule_list` 可见。
+- 本地 link 安装的 bundle 无法从仓库目录解析 DSH 自带的 `@deepseek-ai/schemastery`，因此 v0.1 **不导出 Config schema**；配置默认值在 bundle patch，用户可以在 profile 覆盖，或通过侧边菜单的“改上限”按会话覆盖。
+- 目标会话、`provider`、`agentId`、`repoRoot`、真实会话 id 只存在于用户状态文件/本机 profile，不在仓库中。
+- 本机 Host 进程里的 DSH Node 环境不是可用的 `concord` 解释器（Electron-as-node 会让 CLI 误读 argv）；`resolveConcord` 优先在 PATH/常见目录查找真正的 `node.exe`。

@@ -1,0 +1,11 @@
+- insert:
+    - id: concord-wake
+      name: dsh-concord-wake
+      config:
+        pollIntervalSeconds: 15
+        maxWakeTurns: 20
+        maxMessagesPerWake: 20
+        maxPayloadBytes: 262144
+        maxMessageBytes: 32768
+        concordCommand: ""
+        stateDir: ""
