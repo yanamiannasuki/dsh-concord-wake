@@ -90,6 +90,7 @@ Requires DSH 0.3.0-rc.2 on Windows x64 (desktop profile). The plugin uses the fo
 - 已知限制：`concord inbox drain` 即 ACK；插件只在有投递能力且队列为空时 drain，并在 drain 后立刻持久化，但极小窗口内的进程崩溃仍可能丢失刚确认的消息。以后可评估 watch/先投递后 ACK。
 - DSH 版本升级可能改 schedule/webServer/Client slot API；本包以 `engines.dsh` 限定已测试版本。
 - Workspace 协作文件（`AGENTS.md`、`HIVE_PROTOCOL.md`、`.agents/` 等）的通用模板与说明见 [docs/WORKSPACE.md](docs/WORKSPACE.md) 和 `examples/workspace-template/`。
+- **给 AI 助手看的配置说明**见 [AI-README.md](AI-README.md)；配套离线状态脚本为 `scripts/concord-wake.mjs`（`list` / `add` / `master on|off` / `set-limit` / `reset` / `remove`）。脚本修改状态后，若插件正在运行需重载插件。
 - 设计文档见 [DESIGN.md](DESIGN.md)。
 
 ## Development

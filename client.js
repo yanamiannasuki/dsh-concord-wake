@@ -12,6 +12,12 @@ window.__ModuleLoader__.load({
     const zh = {
       title: 'Concord 唤醒',
       master: '系统开关',
+      masterHintOff: '总开关关闭：所有会话都不轮询；打开后才开始监听。',
+      masterHintOn: '总开关已开：只有下方“启用”的会话会被唤醒。',
+      enableLabel: '启用',
+      aiHelp: '不知道怎么填？让 AI 读取仓库里的 AI-README.md 帮你配置。',
+      agentIdPlaceholder: '<kind>:<name>',
+      repoRootPlaceholder: 'C:\\path\\to\\workspace',
       enabled: '已启用',
       disabled: '已停用',
       noSubscriptions: '还没有注册会话。点击“注册新会话”添加一个。',
@@ -53,6 +59,12 @@ window.__ModuleLoader__.load({
     const en = {
       title: 'Concord wake',
       master: 'System switch',
+      masterHintOff: 'Master switch is off: no conversation polls. Turn it on to listen.',
+      masterHintOn: 'Master switch is on: only enabled conversations below are woken.',
+      enableLabel: 'Enable',
+      aiHelp: 'Not sure what to enter? Ask an AI to follow AI-README.md in this repository.',
+      agentIdPlaceholder: '<kind>:<name>',
+      repoRootPlaceholder: 'C:\\path\\to\\workspace',
       enabled: 'Enabled',
       disabled: 'Disabled',
       noSubscriptions: 'No conversations registered yet. Use “Register conversation” to add one.',
@@ -385,6 +397,9 @@ window.__ModuleLoader__.load({
 
       function renderList() {
         const children = [renderHeader()];
+        const masterOn = !!(snapshot && snapshot.masterEnabled);
+        children.push(h('div', { key: 'masterHint', style: S.hint },
+          masterOn ? t('masterHintOn') : t('masterHintOff')));
         if (error) children.push(h('div', { key: 'error', style: S.error }, error));
         if (!snapshot) {
           children.push(h('div', { key: 'loading', style: S.hint }, t('busy')));
@@ -435,19 +450,22 @@ window.__ModuleLoader__.load({
             h('div', { style: Object.assign({}, S.row, { paddingLeft: 0, paddingRight: 0 }) },
               mainBlock(sub, status),
               h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 } },
-                h(Switch, {
-                  key: 'switch',
-                  checked: sub.enabled === true,
-                  label: `${sub.label || sub.sessionId} ${t('enabled')}`,
-                  disabled: busy,
-                  onToggle: () => {
-                    if (sub.pausedReason === 'max-wake-turns' || sub.wakeLimitReached) {
-                      setConfirm({ type: 'reset', id: sub.id, title: sub.label || sub.sessionId, text: t('resetConfirm') });
-                    } else {
-                      postAction('setEnabled', { id: sub.id, enabled: !sub.enabled });
-                    }
-                  },
-                }),
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: 4 } },
+                  h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 } }, t('enableLabel')),
+                  h(Switch, {
+                    key: 'switch',
+                    checked: sub.enabled === true,
+                    label: `${sub.label || sub.sessionId} ${t('enabled')}`,
+                    disabled: busy,
+                    onToggle: () => {
+                      if (sub.pausedReason === 'max-wake-turns' || sub.wakeLimitReached) {
+                        setConfirm({ type: 'reset', id: sub.id, title: sub.label || sub.sessionId, text: t('resetConfirm') });
+                      } else {
+                        postAction('setEnabled', { id: sub.id, enabled: !sub.enabled });
+                      }
+                    },
+                  }),
+                ),
                 h('button', {
                   type: 'button', style: S.linkButton, disabled: busy,
                   onClick: () => {
@@ -572,6 +590,7 @@ window.__ModuleLoader__.load({
             h('label', { style: S.fieldLabel, htmlFor: 'concord-wake-agent' }, t('fieldAgentId')),
             h('input', {
               id: 'concord-wake-agent', style: S.input, value: form.agentId,
+              placeholder: t('agentIdPlaceholder'),
               onChange: (event) => setForm(Object.assign({}, form, { agentId: event.target.value })),
             }),
           ),
@@ -579,9 +598,11 @@ window.__ModuleLoader__.load({
             h('label', { style: S.fieldLabel, htmlFor: 'concord-wake-repo' }, t('fieldRepoRoot')),
             h('input', {
               id: 'concord-wake-repo', style: S.input, value: form.repoRoot,
+              placeholder: t('repoRootPlaceholder'),
               onChange: (event) => setForm(Object.assign({}, form, { repoRoot: event.target.value })),
             }),
           ),
+          h('div', { key: 'aiHelp', style: S.hint }, t('aiHelp')),
         ];
         if (error) children.push(h('div', { key: 'error', style: S.error }, error));
         children.push(h('div', { key: 'actions', style: S.actionRow },
