@@ -4,6 +4,18 @@
   "description": "Wake selected DeepSeek Harness sessions when new Concord inbox messages arrive.",
   "type": "module",
   "license": "MIT",
+  "author": "yanamiannasuki",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yanamiannasuki/dsh-concord-wake.git"
+  },
+  "homepage": "https://github.com/yanamiannasuki/dsh-concord-wake#readme",
+  "bugs": {
+    "url": "https://github.com/yanamiannasuki/dsh-concord-wake/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "./index.js",
   "exports": {
     ".": "./index.js",

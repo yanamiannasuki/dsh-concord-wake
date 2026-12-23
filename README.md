@@ -18,11 +18,27 @@ A DeepSeek Harness (DSH) plugin that watches the Concord durable inbox and **wak
 
 ## Install
 
+### From npm (recommended)
+
+After the package is published to npm (`dsh-concord-wake`):
+
+- DSH Desktop: **Plugins** → **Add plugin** → enter `dsh-concord-wake` → install / enable.
+- DSH web profile: `dsh plugin --profile web add dsh-concord-wake` (use the profile name your host uses).
+
+### From GitHub source
+
+- DSH Desktop: **Plugins** → **Add plugin** → use the repository URL / local directory.
+- CLI: `dsh plugin --profile web add github:yanamiannasuki/dsh-concord-wake`.
+
+### From a local checkout
+
 From the DSH **Plugins** page, add this directory as a local plugin:
 
 1. Open **Plugins** → **Add plugin** → choose this repository directory (the folder containing `package.json`).
 2. Enable the `dsh-concord-wake` bundle if it is not enabled yet.
 3. Reload the page if the sidebar entry is not there yet (client plugin updates need a page reload).
+
+Repository: <https://github.com/yanamiannasuki/dsh-concord-wake>
 
 Requires DSH 0.3.0-rc.2 on Windows x64 (desktop profile). The plugin uses the following Host services: `schedule`, `webServer`, `sessionController` (optional, for the session list), and the Concord CLI via a child process.
 
