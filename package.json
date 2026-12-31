@@ -1,6 +1,6 @@
 {
   "name": "dsh-concord-wake",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Wake selected DeepSeek Harness sessions when new Concord inbox messages arrive.",
   "type": "module",
   "license": "MIT",
@@ -42,7 +42,7 @@
     "test": "node --test"
   },
   "engines": {
-    "dsh": "^0.3.0-rc.2"
+    "dsh": "^0.4.0-rc.2"
   },
   "keywords": [
     "dsh",

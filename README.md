@@ -10,7 +10,7 @@ A DeepSeek Harness (DSH) plugin that watches the Concord durable inbox and **wak
 
 一个 DeepSeek Harness（DSH）插件：轮询 Concord 持久收件箱，有新消息时通过 DSH 内置的 schedule 服务唤醒被选中的会话。消息进入原对话上下文，由 agent 自行判断处理与回复；插件不自动回复。空闲时不调用模型，也不向模型注入任何工具。
 
-- Requires DSH `0.3.0-rc.2` (`engines.dsh: ^0.3.0-rc.2`) and the Concord CLI with a durable inbox on the same machine.
+- Requires DSH `0.4.0-rc.2` (`engines.dsh: ^0.4.0-rc.2`) and the Concord CLI with a durable inbox on the same machine. (DSH 0.3.x users should stay on `dsh-concord-wake@0.1.1`.)
 - Off by default. Nothing is polled or drained until you turn the system switch on.
 - No agent tools are registered: zero tool-schema tokens in any session.
 - State file (not in this repo): `<DSH_HOME or ~/.dsh>/concord-wake/state.json`.
@@ -40,7 +40,7 @@ From the DSH **Plugins** page, add this directory as a local plugin:
 
 Repository: <https://github.com/yanamiannasuki/dsh-concord-wake>
 
-Requires DSH 0.3.0-rc.2 on Windows x64 (desktop profile). The plugin uses the following Host services: `schedule`, `webServer`, `sessionController` (optional, for the session list), and the Concord CLI via a child process.
+Requires DSH 0.4.0-rc.2 on Windows x64 (desktop profile). The plugin uses the following Host services: `schedule`, `webServer`, `sessionController` (optional, for the session list), and the Concord CLI via a child process. Version 0.1.2 is the DSH `^0.4.0-rc.2` compatibility release; version 0.1.1 remains for DSH 0.3.x.
 
 ## Use
 

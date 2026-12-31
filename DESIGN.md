@@ -9,7 +9,7 @@
 - 版本：v0.1（草案）
 - 日期：2026-12-23
 - 状态：待评审。评审通过后按本文档实现。
-- 适用：DeepSeek Harness 0.3.0-rc.2（Windows x64，desktop profile）
+- 适用：DeepSeek Harness 0.4.0-rc.2（Windows x64，desktop profile）；0.3.x 使用 0.1.1
 - 许可：MIT
 
 ## 1. 一句话
@@ -43,7 +43,7 @@
 
 ## 4. 已验证的事实（读源码/本机实测，非猜测）
 
-### 4.1 DSH schedule 服务（0.3.0-rc.2）
+### 4.1 DSH schedule 服务（0.4.0-rc.2；与 0.3 的下述接口一致）
 
 - 本地方法：`schedule.submit(taskId, { text })`，专门给插件投递“观察数据”。
 - `submit` 的运行时行为（`dsh-schedule` 的 runtime）：
@@ -382,7 +382,7 @@ config:
 - [ ] Windows 下从 Host 调用 `concord` CLI 的路径解析（npm shim / node + CLI 入口）与退出码/超时。
 - [ ] 状态目录：确认 DSH_HOME/`.dsh` 路径取值与写权限。
 - [ ] `drain --format json` 的空输出/多消息输出/错误输出在 Host 子进程环境下的表现。
-- [ ] 本地 bundle 安装方式（`plugin_manager install_bundle`）与热重载/刷新行为；引擎版本 `^0.3.0-rc.2`。
+- [ ] 本地 bundle 安装方式（`plugin_manager install_bundle`）与热重载/刷新行为；引擎版本 `^0.4.0-rc.2`（0.3.x 使用 0.1.1）。
 
 ## 16. 风险与缓解
 
@@ -420,3 +420,4 @@ config:
 - 2026-12-23 本机实测通过：由协调者发来 HIVE-WAKE-TEST → 插件 drain 并以 `schedule.submit` 唤醒当前会话（wake #1）→ 会话内成功回复（`reply_to_message_id`）→ 状态计数/去重正确、无错误；随后总开关关回默认关闭。单元测试 28 项通过。
 - 图形界面实测：侧边菜单可打开、能读取插件状态并显示会话/计数/开关/“改上限”/注册表单。
 - 给 AI 助手的配置说明在 `AI-README.md`；`scripts/concord-wake.mjs` 提供离线状态编辑（`list` / `add` / `master` / `set-limit` / `reset` / `remove`）；脚本只改状态，运行中的插件需重载后才读取新状态。
+- 2026-12-31 适配 DSH 0.4.0-rc.2（插件 0.1.2）：失败原因只是 `engines.dsh` 仍为 `^0.3.0-rc.2`，被运行版本拒绝加载。已按 `dsh-upgrade-plugin` 流程核对 0.3.0-rc.2 → 0.4.0-rc.2 的升级指南；本插件使用的 schedule（仅 `session` 目标）、`webServer.register`、`sessionController.list` 和 Client Slots/locale 接口没有涉及的破坏性变更。已有载波任务和订阅状态在升级后仍可读取。
